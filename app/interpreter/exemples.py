@@ -83,6 +83,21 @@ FIN""",
         "erreur": None,
     },
     {
+        "cle": "concatenation",
+        "titre": "Assembler du texte et des nombres (&)",
+        "description": "Le signe & convertit chaque valeur en texte et les assemble. Il est moins prioritaire que + et -.",
+        "code": """DEBUT
+  nom <- "Awa"
+  age <- 17
+  ECRIRE("Bonjour " & nom)
+  ECRIRE(nom & " a " & age & " ans")
+  ECRIRE("Dans 3 ans : " & age + 3)
+  ECRIRE("Moyenne : " & 7 / 2)
+FIN""",
+        "sortie": "Bonjour Awa\nAwa a 17 ans\nDans 3 ans : 20\nMoyenne : 3.5",
+        "erreur": None,
+    },
+    {
         "cle": "si_sinon",
         "titre": "Condition SI / SINON",
         "description": "Comparateurs : == != < > <= >=. Le SINON est facultatif.",
@@ -251,7 +266,7 @@ FIN""",
     {
         "cle": "erreur_types",
         "titre": "Erreur : texte et nombre mélangés",
-        "description": "Le signe + n'assemble que deux textes ou n'additionne que deux nombres.",
+        "description": "Le signe + n'assemble que deux textes ou n'additionne que deux nombres. Pour mélanger, utilisez &.",
         "code": """DEBUT
   ECRIRE("Total : " + 5)
 FIN""",

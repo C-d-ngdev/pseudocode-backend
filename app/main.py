@@ -29,6 +29,7 @@ Les erreurs de pseudo-code sont renvoyées avec un statut **200** : lisez le cha
 | Afficher | `ECRIRE(expression)` |
 | Lire une saisie | `LIRE(x)` |
 | Affecter | `x <- 5` ou `x = 5` |
+| Assembler du texte | `"Total : " & 5` |
 | Condition | `SI c ALORS ... SINON SI c ALORS ... SINON ... FINSI` |
 | Boucle avec compteur | `POUR i DE 1 A 10 PAS 2 FAIRE ... FINPOUR` (PAS facultatif) |
 | Boucle conditionnelle | `TANT QUE c FAIRE ... FINTANTQUE` |
@@ -43,7 +44,8 @@ Les erreurs de pseudo-code sont renvoyées avec un statut **200** : lisez le cha
 - Les nombres décimaux s'écrivent avec un **point** (`3.5`).
 - Les textes s'écrivent entre guillemets doubles ; `\n`, `\t`, `\"` et `\\` sont reconnus.
 - On ne peut pas comparer un nombre et un texte.
-- Le signe `+` assemble deux textes ; les autres opérations ne concernent que les nombres.
+- Le signe `+` assemble deux textes ; sinon il ne concerne que les nombres.
+- Le signe `&` assemble n'importe quelles valeurs en texte (`"Total : " & 5`) ; il est moins prioritaire que `+` et `-`.
 - Dans `POUR`, le pas est facultatif (1 par défaut), peut être négatif, mais pas nul.
 - Les structures (`SI`, `POUR`, `TANT QUE`) peuvent s'imbriquer.
 
@@ -74,7 +76,7 @@ TAGS = [
 
 app = FastAPI(
     title="Plateforme Pseudo-code",
-    version="0.3.0",
+    version="0.4.0",
     description=DESCRIPTION,
     openapi_tags=TAGS,
 )

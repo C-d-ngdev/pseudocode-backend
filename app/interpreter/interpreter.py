@@ -169,13 +169,21 @@ def interprete_terme(terme, variables):
     return resultat
 
 
-def interprete_expression(expression, variables):
-    resultat = interprete_terme(expression.children[0], variables)
-    for i in range(1, len(expression.children), 2):
-        operateur = expression.children[i].children[0]
-        suivant = interprete_terme(expression.children[i + 1], variables)
+def interprete_somme(somme, variables):
+    resultat = interprete_terme(somme.children[0], variables)
+    for i in range(1, len(somme.children), 2):
+        operateur = somme.children[i].children[0]
+        suivant = interprete_terme(somme.children[i + 1], variables)
         resultat = appliquer_operation(operateur, resultat, suivant)
     return resultat
+
+
+def interprete_expression(expression, variables):
+    """Étage le plus haut : des sommes séparées par & (assemblage en texte)."""
+    valeurs = [interprete_somme(somme, variables) for somme in expression.children]
+    if len(valeurs) == 1:
+        return valeurs[0]
+    return "".join(formater(valeur) for valeur in valeurs)
 
 
 #  Conditions
