@@ -1,6 +1,7 @@
 // ============================================================
-//  Grammaire du pseudo-code : version 3
-//  (affichage, affectation, calculs, conditions, boucles)
+//  Grammaire du pseudo-code : version 4
+//  (affichage, saisie, affectation, calculs, assemblage de texte,
+//   conditions, boucles)
 // ============================================================
 
 %import common.WS
@@ -30,6 +31,7 @@ instruction: affectation
 affichage: "ECRIRE" "(" expression ")"
 affectation: CNAME ("=" | "<-") expression
 lecture: "LIRE" "(" CNAME ")"
+
 // ------------------------------------------------------------
 //  Structures de contrôle
 //  - un SI peut contenir d'autres SI, des POUR, des TANT QUE...
@@ -57,9 +59,14 @@ comparaison: expression comparateur expression
 !comparateur: "==" | "!=" | "<=" | ">=" | "<" | ">"
 
 // ------------------------------------------------------------
-//  Expressions arithmétiques
+//  Expressions, de la moins prioritaire à la plus prioritaire :
+//    expression : assemblage de texte avec &
+//    somme      : + et -
+//    terme      : * et /
+//    valeur     : nombre, texte, variable, (expression), -valeur
 // ------------------------------------------------------------
-expression: terme (operateur terme)*
+expression: somme ("&" somme)*
+somme: terme (operateur terme)*
 terme: valeur (operateur_mul valeur)*
 
 !operateur: "+" | "-"
