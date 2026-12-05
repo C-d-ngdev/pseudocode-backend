@@ -1,0 +1,159 @@
+--- a/app/main.py
++++ b/app/main.py
+@@ -56,6 +56,15 @@
+ - Si le programme demande plus de saisies que `inputs` n'en contient, une erreur est renvoyée.
+   Les saisies en trop sont ignorées.
+ 
++## Mode interactif (terminal)
++
++Avec `"interactive": true`, une saisie manquante n'est plus une erreur : la réponse contient
++`"awaiting_input": true` et ce qui a déjà été affiché. Le client demande alors la saisie à
++l'utilisateur et renvoie le **même programme** avec une saisie de plus dans `inputs`.
++Le programme est rejoué depuis le début à chaque fois (le résultat est toujours le même).
++Ce que l'utilisateur a saisi est répété dans `output`, et les erreurs d'exécution renvoient
++aussi ce qui a été affiché avant elles.
++
+ ## Limites
+ 
+ - {MAX_CARACTERES} caractères par programme
+@@ -98,6 +107,15 @@
+             'Envoyez-les sous forme de textes (par exemple ["21"], pas [21]).'
+         ),
+     )
++    interactive: bool = Field(
++        default=False,
++        description=(
++            "Mode interactif (terminal). Si le programme attend une saisie qui manque dans `inputs`, "
++            "la réponse contient `awaiting_input: true` et ce qui a déjà été affiché : le client "
++            "demande la saisie à l'utilisateur, puis renvoie le même programme avec une saisie de plus. "
++            "Ce que l'utilisateur a saisi est répété dans `output`, comme dans un terminal."
++        ),
++    )
+ 
+ 
+ class ReponseRun(BaseModel):
+@@ -108,6 +126,13 @@
+         default=None,
+         description="Message d'erreur en français, ou null si tout s'est bien passé.",
+     )
++    awaiting_input: bool | None = Field(
++        default=None,
++        description=(
++            "Présent (et vrai) uniquement en mode interactif, quand le programme attend une saisie. "
++            "Absent dans tous les autres cas."
++        ),
++    )
+ 
+ 
+ def corps_exemple(exemple):
+@@ -160,6 +185,7 @@
+ @app.post(
+     "/run",
+     response_model=ReponseRun,
++    response_model_exclude_unset=True,
+     tags=["Exécution"],
+     summary="Exécuter un programme de pseudo-code",
+     description=(
+@@ -169,4 +195,4 @@
+     responses=REPONSES_RUN,
+ )
+ def run(payload: Annotated[CodeIn, Body(openapi_examples=EXEMPLES_REQUETE)]):
+-    return executer_code(payload.code, payload.inputs)
++    return executer_code(payload.code, payload.inputs, payload.interactive)
+--- a/app/interpreter/interpreter.py
++++ b/app/interpreter/interpreter.py
+@@ -40,11 +40,19 @@
+ class ErreurPseudocode(Exception):
+     """Erreur causée par le programme de l'utilisateur (pas par l'interpréteur)."""
+ 
++    # Ce qui avait déjà été affiché quand l'erreur s'est produite (rempli par executer)
++    sortie = ""
++
++
++class AttenteSaisie(ErreurPseudocode):
++    """Le programme demande une saisie qui n'a pas été fournie (en mode interactif, on la réclame)."""
++
+ 
+ class Contexte:
+     """État d'une exécution : variables, lignes affichées, répétitions, saisies."""
+ 
+-    def __init__(self, entrees=None):
++    def __init__(self, entrees=None, interactif=False):
++        self.interactif = interactif
+         self.variables = {}
+         self.sortie = []
+         self.iterations = 0
+@@ -61,7 +69,7 @@
+ 
+     def entree_suivante(self):
+         if self.position_entree >= len(self.entrees):
+-            raise ErreurPseudocode(
++            raise AttenteSaisie(
+                 f"Saisie manquante : le programme demande la saisie n°{self.position_entree + 1}, "
+                 f"mais {len(self.entrees)} saisie(s) seulement ont été fournies"
+             )
+@@ -274,7 +282,11 @@
+ def executer_lecture(lecture, ctx):
+     nom = str(lecture.children[0])
+     verifier_nom_variable(nom)
+-    ctx.variables[nom] = convertir_saisie(ctx.entree_suivante())
++    texte = ctx.entree_suivante()
++    if ctx.interactif:
++        # comme dans un terminal, ce que l'utilisateur a tapé reste visible à l'écran
++        ctx.sortie.append(texte)
++    ctx.variables[nom] = convertir_saisie(texte)
+ 
+ 
+ def executer_si(noeud, ctx):
+@@ -343,10 +355,15 @@
+         executer_instruction(instruction, ctx)
+ 
+ 
+-def executer(arbre, entrees=None):
+-    ctx = Contexte(entrees)
+-    for instruction in arbre.children:
+-        executer_instruction(instruction, ctx)
++def executer(arbre, entrees=None, interactif=False):
++    ctx = Contexte(entrees, interactif)
++    try:
++        for instruction in arbre.children:
++            executer_instruction(instruction, ctx)
++    except ErreurPseudocode as erreur:
++        # on garde ce qui avait été affiché avant l'erreur (utile en mode interactif)
++        erreur.sortie = "\n".join(ctx.sortie)
++        raise
+     return "\n".join(ctx.sortie)
+ 
+ 
+@@ -362,7 +379,14 @@
+     return "Erreur de syntaxe : le programme est incomplet ou mal formé"
+ 
+ 
+-def executer_code(code, inputs=None):
++def executer_code(code, inputs=None, interactif=False):
++    """Exécute un programme.
++
++    Mode normal : tout ou rien (en cas d'erreur, `output` est vide).
++    Mode interactif : on renvoie aussi ce qui a été affiché avant une erreur, et quand le
++    programme attend une saisie (LIRE) on renvoie `awaiting_input: True` au lieu d'une erreur.
++    Le client réexécute alors le programme avec une saisie de plus.
++    """
+     if len(code) > MAX_CARACTERES:
+         return {
+             "output": "",
+@@ -371,9 +395,13 @@
+     try:
+         entrees = verifier_saisies(inputs or [])
+         arbre = parser.parse(code)
+-        return {"output": executer(arbre, entrees), "error": None}
++        return {"output": executer(arbre, entrees, interactif), "error": None}
++    except AttenteSaisie as attente:
++        if interactif:
++            return {"output": attente.sortie, "error": None, "awaiting_input": True}
++        return {"output": "", "error": str(attente)}
+     except ErreurPseudocode as erreur:
+-        return {"output": "", "error": str(erreur)}
++        return {"output": erreur.sortie if interactif else "", "error": str(erreur)}
+     except UnexpectedInput as erreur:
+         return {"output": "", "error": message_syntaxe(erreur)}
+     except RecursionError:

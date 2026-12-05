@@ -58,6 +58,15 @@ Les erreurs de pseudo-code sont renvoyées avec un statut **200** : lisez le cha
 - Si le programme demande plus de saisies que `inputs` n'en contient, une erreur est renvoyée.
   Les saisies en trop sont ignorées.
 
+## Mode interactif (terminal)
+
+Avec `"interactive": true`, une saisie manquante n'est plus une erreur : la réponse contient
+`"awaiting_input": true` et ce qui a déjà été affiché. Le client demande alors la saisie à
+l'utilisateur et renvoie le **même programme** avec une saisie de plus dans `inputs`.
+Le programme est rejoué depuis le début à chaque fois (le résultat est toujours le même).
+Ce que l'utilisateur a saisi est répété dans `output`, et les erreurs d'exécution renvoient
+aussi ce qui a été affiché avant elles.
+
 ## Limites
 
 - {MAX_CARACTERES} caractères par programme
@@ -100,6 +109,15 @@ class CodeIn(BaseModel):
             'Envoyez-les sous forme de textes (par exemple ["21"], pas [21]).'
         ),
     )
+    interactive: bool = Field(
+        default=False,
+        description=(
+            "Mode interactif (terminal). Si le programme attend une saisie qui manque dans `inputs`, "
+            "la réponse contient `awaiting_input: true` et ce qui a déjà été affiché : le client "
+            "demande la saisie à l'utilisateur, puis renvoie le même programme avec une saisie de plus. "
+            "Ce que l'utilisateur a saisi est répété dans `output`, comme dans un terminal."
+        ),
+    )
 
 
 class ReponseRun(BaseModel):
@@ -109,6 +127,13 @@ class ReponseRun(BaseModel):
     error: str | None = Field(
         default=None,
         description="Message d'erreur en français, ou null si tout s'est bien passé.",
+    )
+    awaiting_input: bool | None = Field(
+        default=None,
+        description=(
+            "Présent (et vrai) uniquement en mode interactif, quand le programme attend une saisie. "
+            "Absent dans tous les autres cas."
+        ),
     )
 
 
@@ -162,6 +187,7 @@ def health():
 @app.post(
     "/run",
     response_model=ReponseRun,
+    response_model_exclude_unset=True,
     tags=["Exécution"],
     summary="Exécuter un programme de pseudo-code",
     description=(
@@ -171,4 +197,4 @@ def health():
     responses=REPONSES_RUN,
 )
 def run(payload: Annotated[CodeIn, Body(openapi_examples=EXEMPLES_REQUETE)]):
-    return executer_code(payload.code, payload.inputs)
+    return executer_code(payload.code, payload.inputs, payload.interactive)
