@@ -40,11 +40,19 @@ COMPARATEURS = {
 class ErreurPseudocode(Exception):
     """Erreur causée par le programme de l'utilisateur (pas par l'interpréteur)."""
 
+    # Ce qui avait déjà été affiché quand l'erreur s'est produite (rempli par executer)
+    sortie = ""
+
+
+class AttenteSaisie(ErreurPseudocode):
+    """Le programme demande une saisie qui n'a pas été fournie (en mode interactif, on la réclame)."""
+
 
 class Contexte:
     """État d'une exécution : variables, lignes affichées, répétitions, saisies."""
 
-    def __init__(self, entrees=None):
+    def __init__(self, entrees=None, interactif=False):
+        self.interactif = interactif
         self.variables = {}
         self.sortie = []
         self.iterations = 0
@@ -61,7 +69,7 @@ class Contexte:
 
     def entree_suivante(self):
         if self.position_entree >= len(self.entrees):
-            raise ErreurPseudocode(
+            raise AttenteSaisie(
                 f"Saisie manquante : le programme demande la saisie n°{self.position_entree + 1}, "
                 f"mais {len(self.entrees)} saisie(s) seulement ont été fournies"
             )
@@ -277,7 +285,11 @@ def executer_affichage(affichage, ctx):
 def executer_lecture(lecture, ctx):
     nom = str(lecture.children[0])
     verifier_nom_variable(nom)
-    ctx.variables[nom] = convertir_saisie(ctx.entree_suivante())
+    texte = ctx.entree_suivante()
+    if ctx.interactif:
+        # comme dans un terminal, ce que l'utilisateur a tapé reste visible à l'écran
+        ctx.sortie.append(texte)
+    ctx.variables[nom] = convertir_saisie(texte)
 
 
 def executer_si(noeud, ctx):
@@ -346,10 +358,15 @@ def executer_bloc(bloc, ctx):
         executer_instruction(instruction, ctx)
 
 
-def executer(arbre, entrees=None):
-    ctx = Contexte(entrees)
-    for instruction in arbre.children:
-        executer_instruction(instruction, ctx)
+def executer(arbre, entrees=None, interactif=False):
+    ctx = Contexte(entrees, interactif)
+    try:
+        for instruction in arbre.children:
+            executer_instruction(instruction, ctx)
+    except ErreurPseudocode as erreur:
+        # on garde ce qui avait été affiché avant l'erreur (utile en mode interactif)
+        erreur.sortie = "\n".join(ctx.sortie)
+        raise
     return "\n".join(ctx.sortie)
 
 
@@ -365,7 +382,14 @@ def message_syntaxe(erreur):
     return "Erreur de syntaxe : le programme est incomplet ou mal formé"
 
 
-def executer_code(code, inputs=None):
+def executer_code(code, inputs=None, interactif=False):
+    """Exécute un programme.
+
+    Mode normal : tout ou rien (en cas d'erreur, `output` est vide).
+    Mode interactif : on renvoie aussi ce qui a été affiché avant une erreur, et quand le
+    programme attend une saisie (LIRE) on renvoie `awaiting_input: True` au lieu d'une erreur.
+    Le client réexécute alors le programme avec une saisie de plus.
+    """
     if len(code) > MAX_CARACTERES:
         return {
             "output": "",
@@ -374,9 +398,13 @@ def executer_code(code, inputs=None):
     try:
         entrees = verifier_saisies(inputs or [])
         arbre = parser.parse(code)
-        return {"output": executer(arbre, entrees), "error": None}
+        return {"output": executer(arbre, entrees, interactif), "error": None}
+    except AttenteSaisie as attente:
+        if interactif:
+            return {"output": attente.sortie, "error": None, "awaiting_input": True}
+        return {"output": "", "error": str(attente)}
     except ErreurPseudocode as erreur:
-        return {"output": "", "error": str(erreur)}
+        return {"output": erreur.sortie if interactif else "", "error": str(erreur)}
     except UnexpectedInput as erreur:
         return {"output": "", "error": message_syntaxe(erreur)}
     except RecursionError:
